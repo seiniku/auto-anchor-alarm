@@ -200,6 +200,15 @@ export function register(app, plugin, router) {
     }
   });
 
+  readwrite.post("/applyAnchorEstimate", (req, res) => {
+    try {
+      plugin.applyAnchorEstimate(false, req.body?.timestamp);
+      res.json({ statusCode: 200, state: "COMPLETED" });
+    } catch (err) {
+      fail(res, err);
+    }
+  });
+
   readwrite.post("/raiseAnchor", (req, res) => {
     try {
       plugin.raiseAnchor();

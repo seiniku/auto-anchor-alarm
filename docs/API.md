@@ -12,7 +12,7 @@ two surfaces:
 The machine-readable OpenAPI 3 spec for the HTTP API lives in
 [`src/openApi.json`](../src/openApi.json). Because the plugin registers it with
 the server, you can also browse it interactively in the Signal K admin UI under
-**Documentation → OpenAPI → hoekens-anchor-alarm**.
+**Documentation → OpenAPI → auto-anchor-alarm**.
 
 ---
 
@@ -21,13 +21,13 @@ the server, you can also browse it interactively in the Signal K admin UI under
 All routes are served under the plugin's base path:
 
 ```
-/plugins/hoekens-anchor-alarm
+/plugins/auto-anchor-alarm
 ```
 
 So the full URL for dropping the anchor is, for example:
 
 ```
-POST http://[signalk-server]:[port]/plugins/hoekens-anchor-alarm/dropAnchor
+POST http://[signalk-server]:[port]/plugins/auto-anchor-alarm/dropAnchor
 ```
 
 ### Authentication
@@ -35,11 +35,11 @@ POST http://[signalk-server]:[port]/plugins/hoekens-anchor-alarm/dropAnchor
 Every route declares the Signal K permission level it needs, so an ordinary
 crew login can work the anchor watch without admin rights:
 
-| Level       | Who                                               | Routes                                                                                                                         |
-| ----------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `readonly`  | any authenticated user (or device token)          | `GET /ui-config`, `GET /icon`, `GET /sessions`                                                                                 |
-| `readwrite` | users with write access — the anchor watch itself | `POST /dropAnchor`, `POST /setZone`, `POST /raiseAnchor`, `POST /ui-config`, `POST /ui-config/charts`, `DELETE /sessions/{id}` |
-| `admin`     | server admins only                                | `PUT /icon`, `DELETE /icon`                                                                                                    |
+| Level       | Who                                               | Routes                                                                                                                                                      |
+| ----------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readonly`  | any authenticated user (or device token)          | `GET /ui-config`, `GET /icon`, `GET /sessions`                                                                                                              |
+| `readwrite` | users with write access — the anchor watch itself | `POST /dropAnchor`, `POST /setZone`, `POST /applyAnchorEstimate`, `POST /raiseAnchor`, `POST /ui-config`, `POST /ui-config/charts`, `DELETE /sessions/{id}` |
+| `admin`     | server admins only                                | `PUT /icon`, `DELETE /icon`                                                                                                                                 |
 
 A caller without the required level gets the server's own
 `401 {"error": "Permission Denied"}`, not the plugin's error envelope. When
@@ -92,7 +92,7 @@ Request body:
 | `radius`   | number | no       | Legacy alarm radius in meters. If both `zone` and `radius` are given, `zone` wins.                    |
 
 ```bash
-curl -X POST http://[signalk-server]:[port]/plugins/hoekens-anchor-alarm/dropAnchor \
+curl -X POST http://[signalk-server]:[port]/plugins/auto-anchor-alarm/dropAnchor \
   -H 'Content-Type: application/json' \
   -d '{ "position": { "latitude": 37.8199, "longitude": -122.4783 }, "zone": { "type": "circle", "radius": 30 } }'
 ```
@@ -118,7 +118,7 @@ Request body:
 | `position` | object | no       | New anchor location, `{ "latitude": <number>, "longitude": <number> }`, decimal degrees (WGS84). If omitted, the anchor stays where it is. |
 
 ```bash
-curl -X POST http://[signalk-server]:[port]/plugins/hoekens-anchor-alarm/setZone \
+curl -X POST http://[signalk-server]:[port]/plugins/auto-anchor-alarm/setZone \
   -H 'Content-Type: application/json' \
   -d '{ "zone": { "type": "circle", "radius": 45 } }'
 ```
@@ -132,8 +132,22 @@ position, when one is given) would no longer contain the boat (unless
 Clears the anchor position and radius and stops the anchor watch. Takes no body.
 
 ```bash
-curl -X POST http://[signalk-server]:[port]/plugins/hoekens-anchor-alarm/raiseAnchor
+curl -X POST http://[signalk-server]:[port]/plugins/auto-anchor-alarm/raiseAnchor
 ```
+
+#### `POST /applyAnchorEstimate`
+
+Applies the current drift estimate to a circular watch without changing its
+radius. Send `{ "timestamp": "<timestamp from positionEstimate>" }` to
+identify the estimate the operator reviewed. The request fails if it has
+changed, expired, or is no longer safe to apply. Moving the circle expands
+the safe area on one side; the estimate does not establish that the anchor
+is holding.
+
+The nullable Signal K path `navigation.anchor.positionEstimate` contains
+`position` (latitude/longitude), `swingRadius` and `residual` (meters),
+`samples`, and `timestamp` (ISO 8601). The fitted swing radius is not a
+recommended alarm radius. See the README for the detection limits and locks.
 
 #### Zone object
 
@@ -222,7 +236,7 @@ validated and merged into that identity's preference file — other identities
 are unaffected. `readwrite`.
 
 ```bash
-curl -X POST http://[signalk-server]:[port]/plugins/hoekens-anchor-alarm/ui-config \
+curl -X POST http://[signalk-server]:[port]/plugins/auto-anchor-alarm/ui-config \
   -H 'Content-Type: application/json' \
   -d '{ "enableTidePanel": false, "fleetFilterRadius": 750 }'
 ```
@@ -254,7 +268,7 @@ Uploads (or replaces) the icon. The body is the **raw image bytes**. Accepts
 `jpg`, `png`, `gif`, or `webp`, up to **500 KB**. `admin` only.
 
 ```bash
-curl -X PUT http://[signalk-server]:[port]/plugins/hoekens-anchor-alarm/icon \
+curl -X PUT http://[signalk-server]:[port]/plugins/auto-anchor-alarm/icon \
   --data-binary @my-boat.png
 ```
 

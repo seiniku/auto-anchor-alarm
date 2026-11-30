@@ -1,11 +1,16 @@
-# hoekens-anchor-alarm
+# auto-anchor-alarm
 
 A simple web UI anchor alarm for [SignalK](https://signalk.org/), built for setting from your phone, tablet or computer. Handy for setting the anchor alarm from the helm, or a quick check from bed when the wind picks up at 2am.
 
 > [!IMPORTANT]
 > **Requires Signal K server v2.31 or newer.** Major performance upgrades and features in v2.31 that are now required for this plugin to work. Plugin version 2.12.0 and earlier will continue to work in older versions of SK Server.
 
-This started life as a fork of the venerable [signalk-anchoralarm-plugin](https://github.com/sbender9/signalk-anchoralarm-plugin) by Scott Bender, but has since grown its own personality (and a fair bit of new code). The goal is a focused web UI with my own style and a few opinionated features, like automatically cancelling the alarm when your engines fire up. If you'd rather drive everything from an external app or API, the original plugin might be a better fit for you.
+This project is a fork of Hoeken's Anchor Alarm by [Zach Hoeken](https://github.com/hoeken), which began as a fork of [signalk-anchoralarm-plugin](https://github.com/sbender9/signalk-anchoralarm-plugin) by Scott Bender.
+
+> [!WARNING]
+> This fork uses a different Signal K plugin ID. Existing settings and active
+> watches from the original plugin are not transferred automatically. Configure
+> this plugin and verify the anchor watch before relying on it.
 
 ## Features
 
@@ -20,6 +25,36 @@ Give it your beam, LOA, and GPS antenna position and the boat icon is drawn to y
 ### 📐 Scope calculator
 
 When the anchor's up, a panel shows what your scope would be at 3:1, 4:1, 5:1, and 7:1, based on current depth, your bow height above water, and estimated tidal rise. Install [signalk-tides](https://github.com/bkeepers/signalk-tides) for the tide data. It'll also flag rows in red if the required rode exceeds the chain you actually have aboard (set `totalAnchorChainLength` in the config).
+
+### Drift-based anchor estimate
+
+The initial placement uses the boat's heading and GPS-to-bow offset. Once a
+circular watch is set, the plugin can also fit a circle to the GPS antenna's
+swing and suggest its center. In the info panel, **Review** shows the
+coordinates and lets a logged-in user apply them. Select **Drift-based anchor
+position** in the plugin configuration: `manual` is the default, `off`
+disables it, and `automatic` applies at most one correction per drop.
+
+Automatic mode keeps the configured alarm radius. Moving its center **expands
+the safe area on one side and can hide a drag**. The fitted swing radius is
+not the alarm radius: it does not include a safety margin or account for
+changing tide, rode tension, GPS error, or the boat's geometry. Choose and
+check the alarm radius yourself. A good fit does not prove that the anchor is
+holding; use an independent watch and other appropriate precautions.
+
+The estimate needs at least 30 minutes of fixes sampled one minute apart,
+with a swing covering at least 210 degrees and at least two samples in each
+of six 45-degree sectors. The fitted radius must be at
+least 10 m and less than the watch radius; radial RMS error must be no more
+than 3 m or 10% of the swing radius, whichever is smaller. A correction is
+limited to 25% of the watch radius, and the boat must still be inside the
+new circle. A narrow or irregular swing may never produce an estimate.
+Detection is suspended for the rest of the drop if a fix leaves the watch
+zone, even when engine override silences the alarm. Engine activity, rejected
+GPS fixes, stale data and gaps discard the collected samples. Engine override
+can also raise the anchor as usual. A restart
+starts sampling afresh; the automatic-correction and outside-zone locks
+survive restarts. Sector and polygon watches are not adjusted.
 
 ### 🔧 Engine override
 
@@ -65,7 +100,7 @@ Because TimeZero's anchor watch is always a circle, only circular watch zones ar
 This plugin is meant to be used through the web interface on a phone or computer. Point your browser at:
 
 ```
-http://[signalk-server-ip-address]:[port-number]/hoekens-anchor-alarm/
+http://[signalk-server-ip-address]:[port-number]/auto-anchor-alarm/
 ```
 
 The way I use it: anchor the boat first, then once I'm settled I open the webapp and set the alarm. This is where high-resolution tracks earn their keep; you can usually see exactly where you dropped the hook. Set your radius a touch bigger than feels necessary to avoid false alarms in the night.
@@ -82,7 +117,7 @@ If you have engine data in SignalK, enable the engine check and the watch will e
 If you want to drop the anchor alarm into another app or a dashboard (Grafana, a Node-RED dashboard, an MFD page, a custom SignalK webapp, an `<iframe>`), two query-string parameters let you trim the UI down to just the map. Add them to the webapp URL:
 
 ```
-http://[signalk-server-ip-address]:[port-number]/hoekens-anchor-alarm/?embedded=true&showAnchorControls=false
+http://[signalk-server-ip-address]:[port-number]/auto-anchor-alarm/?embedded=true&showAnchorControls=false
 ```
 
 | Parameter            | Values           | Default | Effect                                                                                                                                                      |

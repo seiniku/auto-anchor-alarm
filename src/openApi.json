@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Hoeken's Anchor Alarm API",
+    "title": "Auto Anchor Alarm API",
     "version": "2.0.0",
-    "description": "HTTP API for dropping, adjusting, and raising the anchor managed by the Hoeken's Anchor Alarm plugin.",
+    "description": "HTTP API for dropping, adjusting, and raising the anchor managed by the Auto Anchor Alarm plugin.",
     "license": {
       "name": "Apache-2.0",
       "url": "https://www.apache.org/licenses/LICENSE-2.0"
@@ -11,7 +11,7 @@
   },
   "servers": [
     {
-      "url": "/plugins/hoekens-anchor-alarm"
+      "url": "/plugins/auto-anchor-alarm"
     }
   ],
   "tags": [
@@ -443,6 +443,43 @@
           "500": {
             "$ref": "#/components/responses/InternalError"
           }
+        }
+      }
+    },
+    "/applyAnchorEstimate": {
+      "post": {
+        "tags": ["anchor"],
+        "summary": "Apply the reviewed drift estimate",
+        "description": "Moves a circular watch to the current estimate without changing its radius. This expands the safe area on one side. Requires readwrite permission.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["timestamp"],
+                "properties": {
+                  "timestamp": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Timestamp of the estimate reviewed by the operator."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estimate applied.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SuccessResponse" }
+              }
+            }
+          },
+          "403": { "$ref": "#/components/responses/AnchorError" },
+          "500": { "$ref": "#/components/responses/InternalError" }
         }
       }
     },

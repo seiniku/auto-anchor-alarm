@@ -111,6 +111,7 @@ describe("http-routes register()", () => {
     assert.deepEqual(router.permissions, {
       "POST /dropAnchor": "readwrite",
       "POST /setZone": "readwrite",
+      "POST /applyAnchorEstimate": "readwrite",
       "POST /raiseAnchor": "readwrite",
       "GET /sessions": "readonly",
       "DELETE /sessions/:id": "readwrite",
@@ -202,6 +203,7 @@ describe("http-routes register()", () => {
         zone: { type: "sector" },
         position: { latitude: 1, longitude: 2 },
       });
+
       assert.equal(res.statusCode, 200);
     });
 
@@ -214,6 +216,22 @@ describe("http-routes register()", () => {
       router.handlers.post["/setZone"]({ body: {} }, res);
       assert.equal(res.statusCode, 403);
       assert.equal(res.body.message, "no anchor is currently dropped");
+    });
+  });
+
+  describe("POST /applyAnchorEstimate", () => {
+    test("passes the reviewed timestamp and reports a stale estimate", () => {
+      let received;
+      plugin.applyAnchorEstimate = (automatic, timestamp) => {
+        received = { automatic, timestamp };
+        throw new StateError("estimate changed");
+      };
+      wire();
+      const res = fakeRes();
+      router.handlers.post["/applyAnchorEstimate"]({ body: { timestamp: "reviewed" } }, res);
+      assert.deepEqual(received, { automatic: false, timestamp: "reviewed" });
+      assert.equal(res.statusCode, 403);
+      assert.equal(res.body.message, "estimate changed");
     });
   });
 

@@ -28,6 +28,7 @@ import { TimeZeroSync } from "./timezero-sync.js";
 import { Utils } from "./utils.js";
 import { register as registerHttpRoutes } from "./http-routes.js";
 import { ValidationError, StateError } from "./errors.js";
+import { AnchorEstimator } from "./anchor-estimator.js";
 
 // Oldest Signal K server this plugin supports. Older servers lack APIs it
 // depends on and would fail in confusing ways mid-watch, so start() refuses
@@ -45,8 +46,8 @@ export default function (app) {
   // PLUGIN IDENTITY & STATE
   // ============================================================
 
-  plugin.id = "hoekens-anchor-alarm";
-  plugin.name = "Hoeken's Anchor Alarm";
+  plugin.id = "auto-anchor-alarm";
+  plugin.name = "Auto Anchor Alarm";
   plugin.description = "Anchor alarm with scope calculator, scribble tracks, engine override, and physically accurate icons.";
 
   plugin.subscriberPeriod = 1000;
@@ -67,6 +68,9 @@ export default function (app) {
   // Whether the most recent fix was rejected as a glitch — set so the next
   // good fix knows to swap the glitch pluginError back to the normal status.
   plugin.positionGlitched = false;
+  plugin.anchorEstimator = new AnchorEstimator();
+  plugin.anchorEstimate = null;
+  plugin.anchorEstimateFix = null;
 
   plugin.bus = new SignalKBus(app, plugin.id);
   plugin.sessionLog = new SessionLog(app);
@@ -374,6 +378,7 @@ export default function (app) {
       plugin.bus.queueDelta("navigation.anchor.distanceFromBow", null);
       plugin.bus.queueDelta("navigation.anchor.bearingTrue", null);
       plugin.bus.queueDelta("navigation.anchor.apparentBearing", null);
+      plugin.bus.queueDelta("navigation.anchor.positionEstimate", null);
     }
 
     plugin.bus.sendUpdates();
@@ -389,6 +394,7 @@ export default function (app) {
 
     plugin.alarm_state = "normal";
     plugin.glitchFilter.reset();
+    plugin.clearAnchorEstimate(true);
     plugin.positionGlitched = false;
     plugin.updateAnchorAlarm(plugin.alarm_state, "Watching", ["visual"]);
 
@@ -479,6 +485,7 @@ export default function (app) {
       );
 
       if (!result.accepted) {
+        plugin.clearAnchorEstimate();
         const speed = result.speed == null ? "" : ` (${result.speed.toFixed(1)} m/s)`;
         const message = `Position glitch ignored${speed}`;
         app.setPluginError(message);
@@ -511,21 +518,109 @@ export default function (app) {
           app.setPluginError("Dragging");
       }
 
+      const zoneConfig = readZoneConfig(plugin.configuration);
+      const zone = watchZoneFromConfig(zoneConfig);
+      const outside = zoneConfig?.position && !zone.contains(vesselPosition, zoneConfig.position);
+      if (outside && zoneConfig.type === "circle" &&
+          plugin.configuration.anchorDetectionMode !== "off" &&
+          !plugin.configuration.anchorDetectionLocked) {
+        plugin.configuration.anchorDetectionLocked = true;
+        plugin.clearAnchorEstimate();
+        plugin.savePluginOptions();
+      }
       plugin.checkPosition(vesselPosition);
+      if (!outside && !result.limitAccepted)
+        plugin.observeAnchorDrift(vesselPosition, positionTime);
+      else if (result.limitAccepted)
+        plugin.clearAnchorEstimate();
     }
   };
 
-  // Release everything a watch owns: the position subscription, the
-  // rebroadcast interval and the no-position watchdog. Pure teardown — it
-  // writes nothing to the tree and sets no status, so it is safe to call
-  // when no watch is running, twice in a row, or from a start() that threw
-  // before it finished wiring things up.
+  plugin.clearAnchorEstimate = function (force = false) {
+    const hadEstimate = plugin.anchorEstimate != null;
+    plugin.anchorEstimator = new AnchorEstimator();
+    plugin.anchorEstimateFix = null;
+    plugin.anchorEstimate = null;
+    if (force || hadEstimate) {
+      plugin.bus.queueDelta("navigation.anchor.positionEstimate", null);
+      plugin.bus.sendUpdates();
+    }
+  };
+
+  plugin.observeAnchorDrift = function (position, time) {
+    const config = plugin.configuration;
+    const zone = readZoneConfig(config);
+    if (config.anchorDetectionMode === "off" || config.anchorDetectionLocked ||
+        zone?.type !== "circle" || Utils.checkEngineState(app) ||
+        !Number.isFinite(time) || Math.abs(Date.now() - time) > 120000) {
+      if (plugin.anchorEstimator.samples.length || plugin.anchorEstimate)
+        plugin.clearAnchorEstimate();
+      return;
+    }
+    if (plugin.anchorEstimateFix && time <= plugin.anchorEstimateFix.time)
+      return;
+    if (plugin.anchorEstimateFix && time - plugin.anchorEstimateFix.time > 120000)
+      plugin.clearAnchorEstimate();
+    plugin.anchorEstimateFix = { position: { ...position }, time };
+    if (plugin.anchorEstimate &&
+        Geo.distance(position, plugin.anchorEstimate.position) >= zone.radius) {
+      plugin.clearAnchorEstimate();
+      return;
+    }
+    const before = plugin.anchorEstimator.samples.length;
+    const previousTime = plugin.anchorEstimator.samples.at(-1)?.time;
+    plugin.anchorEstimator.add(position, time);
+    if (plugin.anchorEstimator.samples.length === before &&
+        plugin.anchorEstimator.samples.at(-1)?.time === previousTime)
+      return;
+    const estimate = plugin.anchorEstimator.estimate();
+    const radius = zone.radius;
+    const valid = estimate && Number.isFinite(radius) && estimate.swingRadius < radius &&
+      Geo.distance(zone.position, estimate.position) <= radius * 0.25 &&
+      Geo.distance(position, estimate.position) < radius;
+    plugin.anchorEstimate = valid ? { ...estimate, timestamp: new Date(time).toISOString() } : null;
+    plugin.bus.queueDelta("navigation.anchor.positionEstimate", plugin.anchorEstimate);
+    plugin.bus.sendUpdates();
+    if (plugin.anchorEstimate && config.anchorDetectionMode === "automatic" &&
+        !config.anchorDetectionApplied && plugin.alarm_state === "normal") {
+      try {
+        plugin.applyAnchorEstimate(true);
+      } catch (err) {
+        app.error(`Automatic anchor correction failed: ${err.message}`);
+      }
+    }
+  };
+
+  plugin.applyAnchorEstimate = function (automatic = false, expectedTimestamp = null) {
+    const zone = readZoneConfig(plugin.configuration);
+    const estimate = plugin.anchorEstimate;
+    const fix = plugin.anchorEstimateFix;
+    if (!estimate || !fix || Math.abs(Date.now() - fix.time) > 120000 ||
+        Math.abs(Date.now() - Date.parse(estimate.timestamp)) > 120000 ||
+        (!automatic && expectedTimestamp !== estimate.timestamp) ||
+        plugin.configuration.anchorDetectionLocked || plugin.alarm_state !== "normal" ||
+        Utils.checkEngineState(app) || zone?.type !== "circle" ||
+        !watchZoneFromConfig(zone).contains(fix.position, estimate.position))
+      throw new StateError("no current, safe drift estimate available");
+    if (automatic && plugin.configuration.anchorDetectionApplied)
+      throw new StateError("automatic correction already applied for this drop");
+    plugin.setZone({ type: "circle", radius: zone.radius }, estimate.position);
+    app.debug(`Drift anchor estimate applied${automatic ? " automatically" : ""}`);
+    if (automatic) {
+      const message = "Watch center adjusted from drift; safe area shifted";
+      plugin.updateAnchorAlarm("normal", message, ["visual"]);
+      app.setPluginStatus(message);
+    }
+  };
+
+  // Release the watch resources and invalidate any published estimate.
   plugin.releaseWatchResources = function () {
     if (plugin.positionWatchdogTimer)
       plugin.positionWatchdogTimer.stop();
 
     plugin.onStop.forEach((f) => f());
     plugin.onStop = [];
+    plugin.clearAnchorEstimate();
   };
 
   plugin.stopWatchingPosition = function ({ clearNotification = false } = {}) {
@@ -717,6 +812,10 @@ export default function (app) {
       parsedPosition.longitude,
     );
 
+    plugin.configuration.anchorDetectionLocked = false;
+    plugin.configuration.anchorDetectionApplied = false;
+    plugin.clearAnchorEstimate();
+
     plugin.updateAnchorState({
       anchorPosition: parsedPosition,
       currentRadius: 0,
@@ -788,6 +887,10 @@ export default function (app) {
 
     app.debug("set anchor zone: " + JSON.stringify(resolvedZone.getConfig()));
 
+    plugin.clearAnchorEstimate();
+    if (movedPosition)
+      plugin.configuration.anchorDetectionApplied = true;
+
     plugin.updateAnchorState({
       anchorPosition: movedPosition, // null → position delta not re-emitted
       zone: resolvedZone,
@@ -824,6 +927,8 @@ export default function (app) {
     plugin.sessionLog.end();
 
     delete plugin.configuration.zone;
+    delete plugin.configuration.anchorDetectionLocked;
+    delete plugin.configuration.anchorDetectionApplied;
     plugin.savePluginOptions();
 
     plugin.stopWatchingPosition({ clearNotification: true });

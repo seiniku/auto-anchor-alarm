@@ -206,7 +206,7 @@ export const ConfigPanel = L.Control.extend({
       "afterbegin",
       `<div id="configFooterMeta">
         <a id="configLogout" href="#">Log out</a>
-        <a id="configVersion" href="https://www.npmjs.com/package/hoekens-anchor-alarm" target="_blank" rel="noopener"></a>
+        <a id="configVersion" href="https://github.com/seiniku/auto-anchor-alarm" target="_blank" rel="noopener"></a>
       </div>`,
     );
     this._version = this._modal.footer.querySelector("#configVersion");
@@ -473,7 +473,7 @@ export const ConfigPanel = L.Control.extend({
     this._resetStatus();
     if (this._version) {
       const version = this.options.getVersion ? this.options.getVersion() : null;
-      this._version.textContent = version ? `Hoeken's Anchor Alarm v${version}` : "";
+      this._version.textContent = version ? `Auto Anchor Alarm v${version}` : "";
     }
     if (this._modal)
       this._modal.open();

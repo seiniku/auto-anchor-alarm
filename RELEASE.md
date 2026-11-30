@@ -14,8 +14,9 @@ curated CHANGELOG.md section is what users see before installing.
 
 No `NPM_TOKEN` is stored. Instead, configure the package on npmjs.com once:
 
+- Verify that you own the npm package name before publishing this fork.
 - npm package **Settings → Trusted Publisher → GitHub Actions**
-- Repository: `hoeken/hoekens-anchor-alarm`
+- Repository: `seiniku/auto-anchor-alarm`
 - Workflow filename: `publish.yml`
 
 ## Cutting a release
@@ -54,9 +55,9 @@ there — no `npm login` or local `npm publish` needed.
 
 ### 5. Verify:
 
-- [GitHub Actions](https://github.com/hoeken/hoekens-anchor-alarm/actions) — the "Publish to npm" run is green
-- [GitHub Releases](https://github.com/hoeken/hoekens-anchor-alarm/releases) — the release shows your CHANGELOG notes
-- [npm](https://www.npmjs.com/package/hoekens-anchor-alarm) — the new version is live
+- [GitHub Actions](https://github.com/seiniku/auto-anchor-alarm/actions) — the "Publish to npm" run is green
+- [GitHub Releases](https://github.com/seiniku/auto-anchor-alarm/releases) — the release shows your CHANGELOG notes
+- [npm](https://www.npmjs.com/package/auto-anchor-alarm) — the new version is live
 
 Pre-release tags (`v2.4.0-beta.1`, `-alpha`, `-rc`) are marked as
 pre-releases on GitHub and published under the matching npm dist-tag.

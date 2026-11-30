@@ -132,6 +132,12 @@ export class AppState {
             sendMeta: "all",
           },
           {
+            path: "navigation.anchor.positionEstimate",
+            period: DELTA_SLOW_SPEED,
+            format: "full",
+            sendMeta: "all",
+          },
+          {
             path: "notifications.navigation.anchor",
             period: DELTA_FAST_SPEED,
             format: "full",
@@ -317,6 +323,8 @@ export class AppState {
 
     this.anchor.notification =
       this.extract(data, "notifications.navigation.anchor", this.anchor.notification, false);
+    this.anchor.positionEstimate =
+      this.extract(data, "navigation.anchor.positionEstimate", this.anchor.positionEstimate, false);
   }
 
   // Tide isn't on the delta stream: patching individual tide fields as deltas
@@ -399,6 +407,8 @@ export class AppState {
       if (delta.value != null && !this._anchorSuppressed("watchZone"))
         this.anchor.watchZone = apply(this.anchor.watchZone);
     }
+    else if (path == "navigation.anchor.positionEstimate")
+      this.anchor.positionEstimate = apply(this.anchor.positionEstimate);
     else if (path == "notifications.navigation.anchor")
       this.anchor.notification = apply(this.anchor.notification);
     // else if (!path.startsWith("notifications"))

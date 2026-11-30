@@ -1,5 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import createPlugin from "../src/index.js";
 import { watchZoneFromConfig } from "../shared/watch-zones/index.js";
 import { Watchdog } from "../src/watchdog.js";
@@ -7,11 +8,21 @@ import { ValidationError, StateError } from "../src/errors.js";
 import { createMockApp } from "./mockApp.js";
 import { ANCHOR, vesselAt } from "./helpers.js";
 
+const require = createRequire(import.meta.url);
+
 function setup() {
   const h = createMockApp();
   const plugin = createPlugin(h.app);
   return { h, plugin };
 }
+
+test("plugin identity matches the package and API base path", () => {
+  const { plugin } = setup();
+  const packageJson = require("../package.json");
+  const openapi = require("../src/openApi.json");
+  assert.equal(plugin.id, packageJson.name);
+  assert.equal(openapi.servers[0].url, `/plugins/${plugin.id}`);
+});
 
 // A persisted circle zone with an anchor position at ANCHOR.
 function droppedZone(extra = {}) {

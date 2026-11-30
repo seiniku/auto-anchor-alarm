@@ -17,6 +17,16 @@ const DEPTH_META = { units: "m", displayUnits: { category: "depth" } };
 
 const now = () => new Date().toISOString();
 
+test("drift estimates from the stream are cleared when the backend invalidates them", () => {
+  const state = new AppState();
+  const path = "navigation.anchor.positionEstimate";
+  const estimate = { position: { latitude: 1, longitude: 2 }, timestamp: now() };
+  state.handleDelta(now(), { path, value: estimate });
+  assert.deepEqual(state.anchor.positionEstimate.value, estimate);
+  state.handleDelta(now(), { path, value: null });
+  assert.equal(state.anchor.positionEstimate.value, null);
+});
+
 // extract()'s stale branch logs a warning + stack trace; keep test output clean.
 let warn, trace;
 beforeEach(() => {

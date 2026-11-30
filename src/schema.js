@@ -68,6 +68,9 @@ export const metas = {
   "navigation.anchor.position": {
     description: "Anchor position, probably an estimate at best",
   },
+  "navigation.anchor.positionEstimate": {
+    description: "Drift-based anchor position estimate and fitted swing radius; not a drag alarm or proof of holding.",
+  },
   "navigation.anchor.state": { "description": "Anchor alarm state: 'on' or 'off'" },
   "navigation.anchor.watchZone": {
     description: "Anchor watch zone configuration (shape + parameters). Anchor position is stored separately on navigation.anchor.position.",
@@ -265,7 +268,7 @@ export const uiSchemaProperties = {
 
 export function buildSchema(app) {
   const schemaData = {
-    title: "Hoeken's Anchor Alarm",
+    title: "Auto Anchor Alarm",
     type: "object",
     description:
       "Display preferences (panels, basemap, tracks, scope ratios, …) are per-user and set from the web app's settings dialog, not here.",
@@ -320,6 +323,27 @@ export function buildSchema(app) {
         title:
           "Glitch filter: ignore position jumps implying a speed over this value (in m/s).  Zero disables the filter.",
         default: 0,
+      },
+      anchorDetectionMode: {
+        type: "string",
+        title: "Drift-based anchor position",
+        description: "Manual shows an estimate to review; automatic may move a circular watch once per drop without changing its radius. This expands the safe area on one side and can hide a drag. Neither mode proves the anchor is holding.",
+        enum: ["off", "manual", "automatic"],
+        default: "manual",
+      },
+      anchorDetectionLocked: {
+        type: "boolean",
+        title: "Anchor detection safety lock",
+        description: "Internal state. Do not edit; reset by dropping the anchor again.",
+        default: false,
+        readOnly: true,
+      },
+      anchorDetectionApplied: {
+        type: "boolean",
+        title: "Automatic anchor correction applied",
+        description: "Internal state. Do not edit; reset by dropping the anchor again.",
+        default: false,
+        readOnly: true,
       },
       bowAnchorRollerHeight: {
         type: "number",

@@ -73,7 +73,7 @@ function negateWheelDelta(e) {
 
 class AnchorAlarm {
   constructor() {
-    this.signalK = new SignalKHelper({ pluginName: "hoekens-anchor-alarm" });
+    this.signalK = new SignalKHelper({ pluginName: "auto-anchor-alarm" });
     // A 401 on any auth-gated request (e.g. an expired session) pops the login
     // modal instead of bouncing to the SignalK admin login page.
     this.signalK.onUnauthorized = () => this.showLoginModal();
@@ -354,7 +354,7 @@ class AnchorAlarm {
         // footer), saving a separate /plugins/<id> request.
         this.version = this.config.version;
         if (this.version)
-          console.log(`Hoeken's Anchor Alarm v${this.version}`);
+          console.log(`Auto Anchor Alarm v${this.version}`);
 
         // Config is in hand before any state extraction, so the calculate
         // below already runs with the configured scopes and glitch limit.
@@ -793,6 +793,14 @@ class AnchorAlarm {
     // In embedded mode all four HUD panels stay hidden regardless of config, so
     // the map sits clean inside a host dashboard (updateMap enforces the same).
     this.infoPanel = new InfoPanel();
+    this.infoPanel.onApplyEstimate = (timestamp) => {
+      this.signalK.pluginPost("applyAnchorEstimate", { timestamp })
+        .then(() => this.statusBar.clear("anchor-estimate"))
+        .catch((err) => {
+          const detail = err?.message || err?.statusText || "unknown error";
+          this.statusBar.set("anchor-estimate", `Error: ${detail}`, "error");
+        });
+    };
 
     this.tidePanel = new TidePanel();
     if (!this.embedded && this.config.enableTidePanel)

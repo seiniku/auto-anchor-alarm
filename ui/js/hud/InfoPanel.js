@@ -7,6 +7,7 @@ import { DisplayUnit } from "../DisplayUnit.js";
 import { setTitle } from "../BrowserSupport.js";
 import { GeoMath } from "../GeoMath.js";
 import { setFieldText, fieldIsStale } from "./missingField.js";
+import { Modal } from "./Modal.js";
 
 export const InfoPanel = L.Control.extend({
   options: { position: "bottomright" },
@@ -30,6 +31,10 @@ export const InfoPanel = L.Control.extend({
             <th>Status:</th>
             <td><span id='pluginStatus'>Loading</span></td>
           </tr>
+          <tr id="estimateRow" style="display:none">
+            <th>Drift estimate:</th>
+            <td><span id="estimateValue"></span> <button type="button" id="applyEstimate">Review</button></td>
+          </tr>
         </table>
     `;
     this._container = container;
@@ -38,6 +43,22 @@ export const InfoPanel = L.Control.extend({
     this._depthValue = container.querySelector("#depthValue");
     setTitle(this._depthValue, "Depth");
     this._pluginStatus = container.querySelector("#pluginStatus");
+    this._estimateRow = container.querySelector("#estimateRow");
+    this._estimateValue = container.querySelector("#estimateValue");
+    this._applyEstimate = container.querySelector("#applyEstimate");
+    this._applyEstimate.addEventListener("click", async () => {
+      const estimate = this._estimate;
+      if (!estimate || !this.onApplyEstimate)
+        return;
+      const ok = await Modal.confirm({
+        title: "Apply drift estimate",
+        message: `Move the watch to ${estimate.position.latitude.toFixed(6)}, ${estimate.position.longitude.toFixed(6)}? The alarm radius stays the same, so the safe area moves. This estimate does not prove the anchor is holding.`,
+        okLabel: "Move watch",
+        cancelLabel: "Cancel",
+      });
+      if (ok)
+        this.onApplyEstimate(estimate.timestamp);
+    });
     // Value fields start as the missing placeholder until update() lands.
     setFieldText(this._distanceValue, "");
     setFieldText(this._depthValue, "");
@@ -59,6 +80,17 @@ export const InfoPanel = L.Control.extend({
     const depth = usable.find((d) => !fieldIsStale(d)) ?? usable[0] ?? null;
     this.setDepthValue(depth);
     this.setStatus(state.anchor);
+    const estimate = state.anchor.positionEstimate?.value;
+    const age = estimate?.timestamp ? Date.now() - Date.parse(estimate.timestamp) : Infinity;
+    const valid = Number.isFinite(estimate?.position?.latitude) &&
+      Number.isFinite(estimate?.position?.longitude) &&
+      Number.isFinite(estimate?.swingRadius) && Number.isFinite(estimate?.residual);
+    this._estimate = valid && state.isAnchored() && age >= -120000 && age <= 120000 ? estimate : null;
+    this._estimateRow.style.display = this._estimate ? "" : "none";
+    if (this._estimate) {
+      this._estimateValue.textContent = `${estimate.position.latitude.toFixed(6)}, ${estimate.position.longitude.toFixed(6)}; swing ${DisplayUnit.formatValue(estimate.swingRadius, "depth")}, fit ${DisplayUnit.formatValue(estimate.residual, "depth")}`;
+      this._applyEstimate.style.display = state.identity.canWrite() ? "" : "none";
+    }
   },
 
   // Bow-to-anchor distance via the same GeoMath helper AnchorOverlay uses for
